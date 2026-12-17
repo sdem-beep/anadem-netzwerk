@@ -42,9 +42,32 @@ return `<aside><div class="panel progress"><div class="ring" style="--pct:${pc}%
 <div class="panel next"><div class="between"><h3>Termine & Fristen</h3>${b('dates','Alle','','txt')}</div>${dates.slice(0,3).map(([d,t,a])=>`<button data-a="${a}"><span class="cal"><b>${d.slice(-2)}</b>${['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'][Number(d.slice(5,7))-1]}</span><span>${e(t)}<small>${d<today?'Überfällig':d===today?'Heute':d.slice(0,4)} · ${a.startsWith('task')?'Im Plan':'Förderoption'}</small></span></button>`).join('')||'<p>Keine Termine vorgemerkt.</p>'}</div>
 <div class="panel memo"><div class="between"><h3>Notizblock</h3>${ib('note','Plus','Notiz hinzufügen')}</div>${S.notes.length?noteCard(S.notes[0]):`<button data-a="note">Gedanken festhalten …</button>`}</div></aside>`
 }
+let emblemURL='',emblemLoading=null,emblemFailed=false
+function emblemMarkup(){
+ return emblemURL?'<img alt="" src="'+emblemURL+'" decoding="async">':I(emblemFailed?'RefreshCw':'House',32)
+}
+function loadEmblem(){
+ if(emblemURL||emblemLoading)return emblemLoading
+ emblemFailed=false
+ emblemLoading=(async()=>{
+  try{
+   const data=LOCAL?await crypt(bytes(window.inlineEmblem)):await getFile('emblem.bin')
+   emblemURL=URL.createObjectURL(new Blob([data],{type:'image/png'}))
+  }catch{emblemFailed=true}
+  finally{
+   emblemLoading=null
+   let slot=$('.emblem')
+   if(slot){
+    slot.innerHTML=emblemMarkup()
+    slot.title=emblemFailed?'Projektbild erneut laden':'Projektbild vergrößern'
+   }
+  }
+ })()
+ return emblemLoading
+}
 function render(){
 let page=views.map(([label,ic],i)=>`<button type="button" data-a="view:${i}" ${view===i?'aria-current="page"':''}>${I(ic)}${label}</button>`).join('')
-let hero=`<section class="hero"><div class="eyebrow">${I("MapPin",15)} BERLIN <span>·</span> JUGENDHILFE 2027</div><div class="title"><h1>${e(S.title)}</h1>${ib("project","Pencil","Projektdaten bearbeiten")}</div><p>${e(S.sub)}</p><div class="meta">${b("course","14–21 Jahre","UsersRound")}${b("course","8 × 90 Min.","Clock3")}${b("districts","12 Bezirke","MapPin")}${b("info","Projektinfo","Info")}</div></section>`
+let hero=`<section class="hero branded"><button type="button" class="emblem" data-a="showEmblem" aria-label="Projektbild vergrößern und herunterladen" title="${emblemFailed?'Projektbild erneut laden':'Projektbild vergrößern'}" aria-haspopup="dialog">${emblemMarkup()}</button><div class="eyebrow">${I("MapPin",15)} BERLIN <span>·</span> JUGENDHILFE 2027</div><div class="title"><h1>${e(S.title)}</h1>${ib("project","Pencil","Projektdaten bearbeiten")}</div><p>${e(S.sub)}</p><div class="meta">${b("course","14–21 Jahre","UsersRound")}${b("course","8 × 90 Min.","Clock3")}${b("districts","12 Bezirke","MapPin")}${b("info","Projektinfo","Info")}</div></section>`
 app.innerHTML=`<header><div class="wrap bar"><button class="brand" data-a="view:0"><img src="../haus.png" alt="">AnaDeM</button><nav>${page}</nav><div class="tools">${ib("theme",document.documentElement.dataset.mode==='dark'?'Sun':'Moon','Hell- und Dunkelmodus wechseln')}${b("share","<span>Teilen</span>","Share2","outline","Projekt teilen und sichern")}</div></div></header>
 <main id="main" class="wrap" tabindex="-1">${view===0?hero+`<div class="columns">${phaseList()}${right()}</div>`:view===1?districtView():view===2?docsView():notesView()}</main>
 <footer class="wrap"><span>AnaDeM · Vielfalt im Leben</span>${b("share",memOnly?'Sicherung erforderlich':'Im Browser speichern & sichern',memOnly?'CloudOff':'Database','txt')}${b('info','Planungsstand 17.12.2026','Info','txt')}</footer>`
@@ -82,6 +105,7 @@ function openPanel(a){
 if(!allow())return
 back.push(a);let [type,id,j]=a.split(':'),i=+id,t=get(id),dis=db.districts[i],n=S.notes.find(v=>v.id===id),d=S.districts[i]||{}
 switch(type){
+case 'emblem':modal('Projektbild',`<img class="emblemFull" src="${emblemURL}" alt="Wenn alles zu viel wird – Stress, Grenzen &amp; Zukunftsdruck. AnaDeM vor der Berliner Skyline, mit rotem Knoten und Herz."><div class="emblemActions"><a href="${emblemURL}" download="AnaDeM_Wenn_alles_zu_viel_wird.png" class="primary">${I('Download')}PNG herunterladen</a></div>`,true);break
 case 'project':modal('Projektdaten bearbeiten',wrap('project',input('Projekttitel','title',S.title,'text','required maxlength="95"')+input('Untertitel','sub',S.sub,'text','required maxlength="120"')+ta('Eigene Projektbeschreibung','desc',S.desc,5)));break
 case 'info':modal(S.title,`<p class="pre">${e(S.desc||db.chapters[0].paragraphs[0])}</p><p>Für zwei Jugendtreffs in unterschiedlichen Berliner Bezirken sind zeitversetzte Gruppen mit je 8–10 Jugendlichen geplant. Die Teilnahme ist freiwillig und bei gesicherter Finanzierung kostenfrei.</p>${db.chapters[2].paragraphs.slice(0,7).map(p=>`<p>${e(p)}</p>`).join('')}<h3>Projektwissen</h3>${buttonList([1,2,5,6,7,8,9,10,11,12,13,14,15,16,29,30,31,32,33,34])}${warn}`);break
 case 'ch':modal(db.chapters[i].title,paragraphs(db.chapters[i].paragraphs)+docs([3])+b("sources","Quellen durchsuchen","Globe","light"),true);break
@@ -135,6 +159,7 @@ function calcValues(f){return Array.from({length:5},(_,i)=>Number(f.elements['v'
 async function action(a){
 let [k,id,j]=a.split(':'),i=+id,t=get(id)
 switch(k){
+case 'showEmblem':await loadEmblem();if(emblemURL){if(!pop.open&&view===0)openPanel('emblem')}else notice('Bild konnte nicht geladen werden. Bitte erneut versuchen.');break
 case 'view':navigate(i);break
 case 'theme':switchTheme(document.documentElement.dataset.mode!=='dark');render();break
 case 'filter':filter=i;expanded=i?new Set([0,1,2,3,4,5]):new Set([0]);render();break
@@ -211,6 +236,7 @@ db=LOCAL?JSON.parse(dec.decode(bytes(window.offlineData))):JSON.parse(dec.decode
 seed();S=initial();let old=read(cache)
 if(old){try{S=checkState(JSON.parse(dec.decode(await crypt(bytes(old)))))}catch{notice('Der bisherige Speicherstand konnte nicht gelesen werden.')}}
 render()
+loadEmblem()
 if(snapshot&&!LOCAL){history.replaceState(null,'',location.pathname+'#'+access);try{await restore(snapshot)}catch{notice('Der geteilte Stand ist unvollständig.')}}
 }
 init().catch(ex=>{console.error(ex);app.innerHTML=`<main class="wrap"><div class="panel blank">${I("LockKeyhole",36)}<h2>AnaDeM · Projektzugang</h2><p>Bitte den vollständigen Projektlink mit dem Teil nach dem Rautezeichen öffnen. Prüfe bei Bedarf die Internetverbindung.</p><button class="primary" onclick="location.reload()">Erneut versuchen</button></div></main>`})
